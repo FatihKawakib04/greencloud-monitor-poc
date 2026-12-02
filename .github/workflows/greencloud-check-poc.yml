@@ -1,0 +1,47 @@
+# GreenCloud Budget KVM Sale check - PoC only
+# Trigger: manual only (workflow_dispatch). No cron, no push trigger.
+# No login, no order, no payment, no CAPTCHA bypass.
+# One direct GET to the public store page, then parse to JSON.
+# Result is saved as a workflow artifact for manual inspection.
+# DO NOT add schedule / push-to-repo / commit steps without Fatih's approval.
+name: GreenCloud check (PoC)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch and parse GreenCloud page (one direct request)
+        run: |
+          python3 scripts/parse_greencloud.py \
+            --url "https://greencloudvps.com/billing/store/budget-kvm-sale" \
+            --out greencloud-latest.json \
+            --raw-out page.html
+          echo "--- greencloud-latest.json (head) ---"
+          head -c 2000 greencloud-latest.json
+          echo
+          python3 -c "import json; d=json.load(open('greencloud-latest.json')); print(f\"status={d['status']} products={d['products_count']} with_price={d['products_with_price']} qualifying={d['qualifying_products_count']}\")"
+
+      - name: Upload result as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: greencloud-${{ github.run_id }}
+          path: |
+            greencloud-latest.json
+            page.html
+          retention-days: 7
+          if-no-files-found: error
